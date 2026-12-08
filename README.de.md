@@ -7,7 +7,13 @@ Clean-Room x86-32 → ARM64 native Rekompilierung & Lazy-JIT-Port von **The Sims
 - **Kein Wine, kein Box64, kein x86-Emulator**: `Sims.exe`, `ijl10.dll` und `gimex.dll` laufen über einen Clean-Room Cranelift x86-32 → ARM64 Compiler mit persistentem On-Device-Codecache, eigener Win32-Laufzeitumgebung, direkter x86-32 ↔ ARM64 Vulkan-1.1-Brücke (`gfx/vk32/vk32_bridge.c`) und DirectSound-8 → AAudio Software-Mixer.
 - **100 % Clean-Room & BYOC (Bring Your Own Copy)**: Dieses Repository und alle vorab gebauten APKs enthalten **keinerlei** urheberrechtlich geschützte Spieldateien, Assets oder geliftete Spielsymbole. Du benötigst deine eigene legal erworbene PC-Kopie von *The Sims Legacy Collection*.
 
-![Nachbarschaft 1 über natives Vulkan im Host-Test](docs/images/host-neighborhood.png)
+| Live-Modus — Villa Spinnweb (60 FPS auf Galaxy Tab S8 Ultra, Adreno 730) | Nachbarschaft 1 + alle 7 Erweiterungen |
+|---|---|
+| ![Live-Modus mit 60 FPS auf Galaxy Tab S8 Ultra](docs/images/dev-ingame.png) | ![Nachbarschaft 1 auf Galaxy Tab S8 Ultra](docs/images/dev-neighborhood.png) |
+
+| Zweisprachiger Launcher (DE / EN) | Ladebildschirm (Natives Vulkan) |
+|---|---|
+| ![Zweisprachiger Launcher auf Android 16](docs/images/dev-launcher.png) | ![Ladebildschirm auf Galaxy Tab S8 Ultra](docs/images/dev-loading.png) |
 
 ## Funktionen
 

@@ -29,6 +29,21 @@ static void *auto_skip_thread(void *arg) {
     return NULL;
 }
 
+static void *auto_click_thread(void *arg) {
+    const char *spec = (const char *)arg;
+    float nx = 0.723f, ny = 0.368f;
+    sscanf(spec, "%f,%f", &nx, &ny);
+    while (sims_vk_present_count() < 450) usleep(100000);
+    usleep(500000);
+    TM_INFO("[host] SIMS_AUTO_CLICK moving+clicking (%.3f, %.3f)", nx, ny);
+    tm_input_mouse(nx, ny, 0, 0);
+    usleep(200000);
+    tm_input_mouse(nx, ny, 1, 0);
+    usleep(120000);
+    tm_input_mouse(nx, ny, 0, 0);
+    return NULL;
+}
+
 void sims_vk_set_x11_window(void *dpy, unsigned long win);
 void tm_user32_set_screen(int w, int h);
 void ac_game_register(void) {}
@@ -92,6 +107,9 @@ int main(int argc, char **argv) {
 
     if (getenv("SIMS_AUTO_SKIP")) {
         pthread_t th; pthread_create(&th, NULL, auto_skip_thread, NULL); pthread_detach(th);
+    }
+    if (getenv("SIMS_AUTO_CLICK")) {
+        pthread_t th; pthread_create(&th, NULL, auto_click_thread, (void *)getenv("SIMS_AUTO_CLICK")); pthread_detach(th);
     }
     int r = tm_run(argv[1]);
     fprintf(stderr, "tm_run returned %d\n", r);

@@ -172,8 +172,19 @@ static void shim_ExitProcess(void) {
     _exit((int)code);
 }
 static void shim_TerminateProcess(void) {
-    TM_INFO("TerminateProcess(%08X, %u) from %08X", ARG(0), ARG(1), g_cur_func);
-    if (ARG(0) == TM_PSEUDO_PROCESS) { tm_status("Game called TerminateProcess(%u)", ARG(1)); _exit((int)ARG(1)); }
+    TM_INFO("TerminateProcess(%08X, %u) from %08X (ESP=%08X EBP=%08X)", ARG(0), ARG(1), g_cur_func, g_esp, g_ebp);
+    if (ARG(0) == TM_PSEUDO_PROCESS) {
+        uint32_t bp = g_ebp;
+        for (int i = 0; i < 16 && bp >= 0x10000 && bp < 0xF0000000u && !(bp & 3); i++) {
+            uint32_t next_bp = rd32(bp), ret_va = rd32(bp + 4);
+            TM_INFO("  bt[%d]: bp=%08X ret=%08X", i, bp, ret_va);
+            if (next_bp <= bp || next_bp - bp > 0x100000) break;
+            bp = next_bp;
+        }
+        fflush(stdout); fflush(stderr);
+        tm_status("Game called TerminateProcess(%u)", ARG(1));
+        _exit((int)ARG(1));
+    }
     RET(0, 2);
 }
 

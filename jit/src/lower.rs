@@ -379,8 +379,9 @@ fn compute_live_flags(decoded: &DecodedFunction) -> (HashMap<u32, u32>, u32, boo
                     break;
                 }
                 FlowControl::Return => {
-                    // Win32 / MSVC x86-32 ABI: arithmetic EFLAGS are caller-saved (dead at RET).
-                    // External tail jumps / fallthroughs still conservatively set `exits_fn = true`.
+                    // MSVC CRT hand-written assembly helpers (e.g. __rt_check_nan_inf -> _CIlog10)
+                    // return status in EFLAGS (ZF/CF) across RET to the caller/next helper.
+                    exits_fn = true;
                     break;
                 }
                 _ => {
@@ -2226,8 +2227,8 @@ impl<'a, 'b> Lowerer<'a, 'b> {
                         self.write_gpr32(4, nesp);
                     }
                 }
-                // Win32 / MSVC x86-32 ABI: arithmetic flags are dead at RET (only flush DF if used).
-                self.flush_state_to_cpu(false);
+                // Preserve EFLAGS across RET for MSVC CRT assembly helpers (e.g. _CIlog10).
+                self.flush_state_to_cpu(true);
                 self.b.ins().return_(&[ret_va]);
                 Ok(true)
             }

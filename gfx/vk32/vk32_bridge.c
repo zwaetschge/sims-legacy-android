@@ -226,30 +226,53 @@ static void img_trk_destroy(VkImage img) {
     pthread_mutex_unlock(&g_vk_mu);
 }
 
-static void map_sync_one(const VkMapEntry *m) {
+static int page_is_nonzero(const uint8_t *p, size_t n) {
+    const uint64_t *q = (const uint64_t *)p;
+    size_t nq = n >> 3;
+    for (size_t i = 0; i < nq; i++) if (q[i]) return 1;
+    for (size_t i = nq << 3; i < n; i++) if (p[i]) return 1;
+    return 0;
+}
+
+static void map_sync_one(const VkMapEntry *m, int is_unmap) {
+    if (!m->active || !m->host_ptr || !m->guest_va || m->size == 0) return;
     uint64_t m_start = m->offset, m_end = m->offset + m->size;
-    int has_buf = 0, has_opt_img = 0;
+    int synced_any_bound = 0, has_opt_img = 0;
+
     for (int j = 0; j < g_img_trk_hi; j++) {
-        if (g_img_trk[j].active && g_img_trk[j].mem == m->mem && g_img_trk[j].tiling == VK_IMAGE_TILING_OPTIMAL) {
+        if (!g_img_trk[j].active || g_img_trk[j].mem != m->mem) continue;
+        if (g_img_trk[j].tiling == VK_IMAGE_TILING_OPTIMAL) {
             has_opt_img = 1;
-            break;
+        } else if (g_img_trk[j].size > 0) {
+            uint64_t b0 = g_img_trk[j].off, b1 = b0 + g_img_trk[j].size;
+            if (b1 <= m_start || b0 >= m_end) continue;
+            if (b0 < m_start) b0 = m_start;
+            if (b1 > m_end) b1 = m_end;
+            uint64_t rel = b0 - m_start, len = b1 - b0;
+            memcpy((uint8_t *)m->host_ptr + rel, (const uint8_t *)G2H(m->guest_va) + rel, (size_t)len);
+            synced_any_bound = 1;
         }
-    }
-    if (!has_opt_img) {
-        memcpy(m->host_ptr, G2H(m->guest_va), (size_t)m->size);
-        return;
     }
     for (int j = 0; j < g_buf_trk_hi; j++) {
         if (!g_buf_trk[j].active || g_buf_trk[j].mem != m->mem || g_buf_trk[j].size == 0) continue;
-        has_buf = 1;
         uint64_t b0 = g_buf_trk[j].off, b1 = b0 + g_buf_trk[j].size;
         if (b1 <= m_start || b0 >= m_end) continue;
         if (b0 < m_start) b0 = m_start;
         if (b1 > m_end) b1 = m_end;
         uint64_t rel = b0 - m_start, len = b1 - b0;
         memcpy((uint8_t *)m->host_ptr + rel, (const uint8_t *)G2H(m->guest_va) + rel, (size_t)len);
+        synced_any_bound = 1;
     }
-    (void)has_buf;
+    /* On vkUnmapMemory of an allocation with no bound resources yet, copy only non-zero 4 KiB pages
+     * so unwritten huge VMA slabs never waste bandwidth or touch unbacked pages. */
+    if (is_unmap && !synced_any_bound && !has_opt_img) {
+        const uint8_t *src = (const uint8_t *)G2H(m->guest_va);
+        uint8_t *dst = (uint8_t *)m->host_ptr;
+        for (uint64_t off = 0; off < m->size; off += 4096) {
+            size_t chunk = (m->size - off >= 4096) ? 4096 : (size_t)(m->size - off);
+            if (page_is_nonzero(src + off, chunk)) memcpy(dst + off, src + off, chunk);
+        }
+    }
 }
 
 static void maps_sync_to_host(VkDeviceMemory filter) {
@@ -257,7 +280,7 @@ static void maps_sync_to_host(VkDeviceMemory filter) {
     for (int i = 0; i < MAX_MAPS; i++) {
         if (!g_maps[i].active) continue;
         if (filter && g_maps[i].mem != filter) continue;
-        map_sync_one(&g_maps[i]);
+        map_sync_one(&g_maps[i], 0);
     }
     pthread_mutex_unlock(&g_vk_mu);
 }
@@ -850,9 +873,11 @@ static void vk32_AllocateMemory(void) {
     VkResult r = (fn && dev) ? fn(dev, &ai, NULL, &mem) : VK_ERROR_INITIALIZATION_FAILED;
     if (r != VK_SUCCESS) TM_WARN("[vk32] vkAllocateMemory(sz=%llu type=%u) -> %d", (unsigned long long)ai.allocationSize, ai.memoryTypeIndex, r);
     if (r == VK_SUCCESS && mem) {
+        pthread_mutex_lock(&g_vk_mu);
         for (int i = 0; i < MAX_ALLOCS; i++) {
             if (!g_allocs[i].mem) { g_allocs[i].mem = mem; g_allocs[i].size = ai.allocationSize; break; }
         }
+        pthread_mutex_unlock(&g_vk_mu);
         if (pmem) wr64g(pmem, (uint64_t)(uintptr_t)mem);
     }
     RET(r, 4);
@@ -861,7 +886,23 @@ static void vk32_AllocateMemory(void) {
 static void vk32_FreeMemory(void) {
     VkDevice dev = (VkDevice)dh_unwrap(ARG(0));
     VkDeviceMemory mem = (VkDeviceMemory)(uintptr_t)ARG64(1);
-    for (int i = 0; i < MAX_ALLOCS; i++) if (g_allocs[i].mem == mem) { g_allocs[i].mem = VK_NULL_HANDLE; g_allocs[i].size = 0; break; }
+    uint32_t free_vas[16]; int n_free = 0;
+    pthread_mutex_lock(&g_vk_mu);
+    for (int i = 0; i < MAX_ALLOCS; i++) {
+        if (g_allocs[i].mem == mem) { g_allocs[i].mem = VK_NULL_HANDLE; g_allocs[i].size = 0; break; }
+    }
+    /* Vulkan allows vkFreeMemory on an implicitly mapped allocation: drop stale shadow maps! */
+    for (int i = 0; i < MAX_MAPS; i++) {
+        if (g_maps[i].active && g_maps[i].mem == mem) {
+            if (n_free < 16) free_vas[n_free++] = g_maps[i].guest_va;
+            g_maps[i].active = 0;
+            g_maps[i].host_ptr = NULL;
+        }
+    }
+    for (int i = 0; i < g_buf_trk_hi; i++) if (g_buf_trk[i].active && g_buf_trk[i].mem == mem) g_buf_trk[i].mem = VK_NULL_HANDLE;
+    for (int i = 0; i < g_img_trk_hi; i++) if (g_img_trk[i].active && g_img_trk[i].mem == mem) g_img_trk[i].mem = VK_NULL_HANDLE;
+    pthread_mutex_unlock(&g_vk_mu);
+    for (int i = 0; i < n_free; i++) tm_vm_free(free_vas[i], 0, 0x8000);
     PFN_vkFreeMemory fn = (PFN_vkFreeMemory)load_dev_fn(dev, "vkFreeMemory");
     if (fn && dev && mem) fn(dev, mem, NULL);
     RET(0, 4);
@@ -878,22 +919,32 @@ static void vk32_MapMemory(void) {
     if (r == VK_SUCCESS && hptr && ppdata) {
         uint64_t real_sz = sz;
         if (real_sz == VK_WHOLE_SIZE) {
+            pthread_mutex_lock(&g_vk_mu);
             uint64_t asz = alloc_find_size(mem);
+            pthread_mutex_unlock(&g_vk_mu);
             real_sz = (asz > off) ? (asz - off) : (4u << 20);
         }
         if (real_sz > (256u << 20)) real_sz = (256u << 20);
         uint32_t gsz = (uint32_t)real_sz;
         uint32_t gva = tm_vm_alloc(0, gsz ? gsz : 4096, 0x3000, 4);
         if (!gva) RET(VK_ERROR_OUT_OF_HOST_MEMORY, 9);
-        if (gsz) memcpy(G2H(gva), hptr, gsz);
+        /* Avoid slow uncached WC GPU memory readback on huge staging slabs (> 1 MiB);
+         * explicit readbacks go through vkInvalidateMappedMemoryRanges. */
+        if (gsz && gsz <= (1u << 20)) memcpy(G2H(gva), hptr, gsz);
+        pthread_mutex_lock(&g_vk_mu);
         for (int i = 0; i < MAX_MAPS; i++) {
             if (!g_maps[i].active) {
                 g_maps[i] = (VkMapEntry){ mem, hptr, gva, off, gsz, 1 };
                 break;
             }
         }
+        pthread_mutex_unlock(&g_vk_mu);
         static int mlog;
-        if (mlog < 10) { mlog++; TM_INFO("[vk32] Map#%d mem=%#llx off=%llu sz=%llu -> gva=%08X (gsz=%u)", mlog, (unsigned long long)mem, (unsigned long long)off, (unsigned long long)sz, gva, gsz); }
+        if (mlog < 10) {
+            mlog++;
+            TM_INFO("[vk32] Map#%d mem=%#llx hptr=%p off=%llu sz=%llu -> gva=%08X (gsz=%u)",
+                    mlog, (unsigned long long)mem, hptr, (unsigned long long)off, (unsigned long long)sz, gva, gsz);
+        }
         wr32(ppdata, gva);
     }
     RET(r, 9);
@@ -902,26 +953,18 @@ static void vk32_MapMemory(void) {
 static void vk32_UnmapMemory(void) {
     VkDevice dev = (VkDevice)dh_unwrap(ARG(0));
     VkDeviceMemory mem = (VkDeviceMemory)(uintptr_t)ARG64(1);
+    uint32_t free_vas[16]; int n_free = 0;
+    pthread_mutex_lock(&g_vk_mu);
     for (int i = 0; i < MAX_MAPS; i++) {
         if (g_maps[i].active && g_maps[i].mem == mem) {
-            static int ulog;
-            if (ulog < 8) {
-                ulog++;
-                const uint32_t *u = (const uint32_t *)G2H(g_maps[i].guest_va);
-                int nz = 0; uint32_t s0 = 0;
-                for (uint64_t k = 0; k < g_maps[i].size / 4 && k < 8192; k++)
-                    if (u[k]) { nz++; if (!s0) s0 = u[k]; }
-                TM_INFO("[vk32] Unmap#%d mem=%#llx off=%llu sz=%llu nz=%d s0=%08X",
-                        ulog, (unsigned long long)mem, (unsigned long long)g_maps[i].offset,
-                        (unsigned long long)g_maps[i].size, nz, s0);
-            }
-            pthread_mutex_lock(&g_vk_mu);
-            map_sync_one(&g_maps[i]);
-            pthread_mutex_unlock(&g_vk_mu);
-            tm_vm_free(g_maps[i].guest_va, 0, 0x8000);
+            map_sync_one(&g_maps[i], 1);
+            if (n_free < 16) free_vas[n_free++] = g_maps[i].guest_va;
             g_maps[i].active = 0;
+            g_maps[i].host_ptr = NULL;
         }
     }
+    pthread_mutex_unlock(&g_vk_mu);
+    for (int i = 0; i < n_free; i++) tm_vm_free(free_vas[i], 0, 0x8000);
     PFN_vkUnmapMemory fn = (PFN_vkUnmapMemory)load_dev_fn(dev, "vkUnmapMemory");
     if (fn && dev && mem) fn(dev, mem);
     RET(0, 3);

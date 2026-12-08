@@ -24,6 +24,7 @@
 #include <sys/statvfs.h>
 #include <unistd.h>
 #include <time.h>
+#include <pthread.h>
 
 char g_game_dir[1024], g_user_dir[1024], g_temp_dir[1024];
 static char g_cwd_win[512] = "C:\\SimsLegacy";
@@ -38,10 +39,86 @@ void tm_path_set_roots(const char *game, const char *user, const char *temp) {
 
 static int prefix_ci(const char *s, const char *p) { return !strncasecmp(s, p, strlen(p)) && (s[strlen(p)] == 0 || s[strlen(p)] == '/'); }
 
+/* Read-only case-insensitive directory cache for g_game_dir.
+ * Sims 1 probes thousands of loose .spf/.stx/.BMP/.BMF override files across
+ * ExpansionPack folders and GameData/Skins (4,500+ files). On Android FUSE /
+ * SD cards, repeated opendir()+readdir() scans make startup take minutes;
+ * caching sorted directory listings turns every lookup into O(log N) in RAM. */
+#define DIRCACHE_MAX 1024
+typedef struct {
+    char dir[1024];
+    char **names;
+    int count;
+} dircache_entry_t;
+
+static pthread_mutex_t g_dircache_mu = PTHREAD_MUTEX_INITIALIZER;
+static dircache_entry_t g_dircache[DIRCACHE_MAX];
+static int g_dircache_n = 0;
+
+static int cmp_str_ci(const void *a, const void *b) {
+    const char *sa = *(const char *const *)a;
+    const char *sb = *(const char *const *)b;
+    return strcasecmp(sa, sb);
+}
+
+static int cmp_key_ci(const void *key, const void *elem) {
+    const char *k = (const char *)key;
+    const char *e = *(const char *const *)elem;
+    return strcasecmp(k, e);
+}
+
+static int dircache_lookup(const char *dir, const char *comp, char *out, size_t cap) {
+    pthread_mutex_lock(&g_dircache_mu);
+    dircache_entry_t *ent = NULL;
+    for (int i = 0; i < g_dircache_n; i++) {
+        if (!strcmp(g_dircache[i].dir, dir)) { ent = &g_dircache[i]; break; }
+    }
+    if (!ent && g_dircache_n < DIRCACHE_MAX) {
+        DIR *d = opendir(dir[0] ? dir : "/");
+        if (d) {
+            ent = &g_dircache[g_dircache_n++];
+            snprintf(ent->dir, sizeof ent->dir, "%s", dir);
+            int alloc = 64;
+            ent->names = malloc((size_t)alloc * sizeof(char *));
+            ent->count = 0;
+            struct dirent *de;
+            while ((de = readdir(d))) {
+                if (!strcmp(de->d_name, ".") || !strcmp(de->d_name, "..")) continue;
+                if (ent->count >= alloc) {
+                    alloc *= 2;
+                    char **nn = realloc(ent->names, (size_t)alloc * sizeof(char *));
+                    if (!nn) break;
+                    ent->names = nn;
+                }
+                ent->names[ent->count++] = strdup(de->d_name);
+            }
+            closedir(d);
+            if (ent->count > 1) qsort(ent->names, (size_t)ent->count, sizeof(char *), cmp_str_ci);
+        }
+    }
+    int found = -1;
+    if (ent) {
+        if (ent->count > 0) {
+            char **hit = bsearch(comp, ent->names, (size_t)ent->count, sizeof(char *), cmp_key_ci);
+            if (hit) {
+                snprintf(out, cap, "%s", *hit);
+                found = 1;
+            } else {
+                found = 0; /* confirmed absent */
+            }
+        } else {
+            found = 0;
+        }
+    }
+    pthread_mutex_unlock(&g_dircache_mu);
+    return found; /* 1=found, 0=confirmed absent, -1=not cached */
+}
+
 /* Resolve each component case-insensitively below `root` (already exists). */
 static void resolve_ci(char *path, size_t root_len) {
     struct stat st;
     if (stat(path, &st) == 0) return;
+    int in_game = g_game_dir[0] && root_len == strlen(g_game_dir) && !strncmp(path, g_game_dir, root_len);
     char out[2048];
     size_t olen = root_len;
     memcpy(out, path, root_len); out[olen] = 0;
@@ -54,14 +131,37 @@ static void resolve_ci(char *path, size_t root_len) {
         char comp[512];
         if (clen >= sizeof comp) clen = sizeof comp - 1;
         memcpy(comp, p, clen); comp[clen] = 0;
-        char cand[2048];
-        snprintf(cand, sizeof cand, "%s/%s", out, comp);
-        if (stat(cand, &st) != 0) {
-            DIR *d = opendir(olen ? out : "/");
-            if (d) {
-                struct dirent *de;
-                while ((de = readdir(d))) if (!strcasecmp(de->d_name, comp)) { snprintf(comp, sizeof comp, "%s", de->d_name); break; }
-                closedir(d);
+        if (in_game) {
+            char resolved[512];
+            int r = dircache_lookup(out, comp, resolved, sizeof resolved);
+            if (r == 1) {
+                snprintf(comp, sizeof comp, "%s", resolved);
+            } else if (r == 0) {
+                /* Confirmed absent in read-only g_game_dir: append remainder and stop. */
+                olen += (size_t)snprintf(out + olen, sizeof out - olen, "/%s", p);
+                break;
+            } else {
+                char cand[2048];
+                snprintf(cand, sizeof cand, "%s/%s", out, comp);
+                if (stat(cand, &st) != 0) {
+                    DIR *d = opendir(olen ? out : "/");
+                    if (d) {
+                        struct dirent *de;
+                        while ((de = readdir(d))) if (!strcasecmp(de->d_name, comp)) { snprintf(comp, sizeof comp, "%s", de->d_name); break; }
+                        closedir(d);
+                    }
+                }
+            }
+        } else {
+            char cand[2048];
+            snprintf(cand, sizeof cand, "%s/%s", out, comp);
+            if (stat(cand, &st) != 0) {
+                DIR *d = opendir(olen ? out : "/");
+                if (d) {
+                    struct dirent *de;
+                    while ((de = readdir(d))) if (!strcasecmp(de->d_name, comp)) { snprintf(comp, sizeof comp, "%s", de->d_name); break; }
+                    closedir(d);
+                }
             }
         }
         olen = (size_t)snprintf(out + olen, sizeof out - olen, "/%s", comp) + olen;
@@ -209,7 +309,8 @@ static uint32_t open_file(const char *winpath, uint32_t access, uint32_t disp, u
     if (fd < 0) {
         uint32_t e = win_err(errno);
         if (errno == ENOENT) { char par[2048]; snprintf(par, sizeof par, "%s", host); char *s = strrchr(par, '/'); if (s) { *s = 0; if (stat(par, &st) != 0) e = 3; } }
-        TM_INFO("CreateFile(%s -> %s, acc %X, disp %u) failed: %s", winpath, host, access, disp, strerror(errno));
+        if (fs_log() || (errno != ENOENT && errno != ENOTDIR))
+            TM_INFO("CreateFile(%s -> %s, acc %X, disp %u) failed: %s", winpath, host, access, disp, strerror(errno));
         tm_set_last_error(e);
         return 0xFFFFFFFFu;
     }
@@ -218,7 +319,8 @@ static uint32_t open_file(const char *winpath, uint32_t access, uint32_t disp, u
     f->overlapped = (attrs & 0x40000000u) != 0;      /* FILE_FLAG_OVERLAPPED: no file pointer, offsets in OVERLAPPED */
     snprintf(f->path, sizeof f->path, "%s", host);
     uint32_t h = tm_handle_new(&f->o);
-    TM_INFO("CreateFile(%s, acc %X, disp %u%s) -> %08X", winpath, access, disp, f->overlapped ? ", overlapped" : "", h);
+    if (fs_log())
+        TM_INFO("CreateFile(%s, acc %X, disp %u%s) -> %08X", winpath, access, disp, f->overlapped ? ", overlapped" : "", h);
     tm_set_last_error((existed && (disp == 2 || disp == 4)) ? 183 : 0);
     return h;
 }
@@ -335,7 +437,7 @@ static void shim_SetEndOfFile(void) {
 }
 
 static uint64_t ft_from_ts(struct timespec ts) { return (uint64_t)ts.tv_sec * 10000000ull + ts.tv_nsec / 100 + 116444736000000000ull; }
-static uint32_t attrs_of(struct stat *st) {
+static uint32_t attrs_of(const struct stat *st) {
     uint32_t a = S_ISDIR(st->st_mode) ? 0x10 : 0x80;   /* DIRECTORY : NORMAL */
     if (!S_ISDIR(st->st_mode) && !(st->st_mode & 0200)) a = 0x1;
     return a;
@@ -545,25 +647,56 @@ static void shim_FindNextVolumeW(void) { tm_set_last_error(18); RET(0, 3); }
 static void shim_FindVolumeClose(void) { RET(1, 1); }
 
 /* ------------------------------------------------------------ find */
-typedef struct { tm_object o; char dir[2048]; char pattern[512]; DIR *d; int ansi; } tm_find;
+typedef struct { tm_object o; char dir[2048]; char pattern[512]; DIR *d; int ansi; int dot_stage; } tm_find;
 static void find_destroy(tm_object *o) { tm_find *f = (tm_find *)o; if (f->d) closedir(f->d); free(f); }
+
+/* Portable case-insensitive Win32 wildcard matcher (Android Bionic fnmatch ignores FNM_CASEFOLD!). */
+static int win_wildcard_match(const char *pat, const char *str) {
+    const char *p = pat, *s = str, *star_p = NULL, *star_s = NULL;
+    if (!strcmp(pat, "*.*") || !strcmp(pat, "*")) return 1;
+    while (*s) {
+        if (*p == '*') { star_p = p++; star_s = s; }
+        else if (*p == '?' || tolower((unsigned char)*p) == tolower((unsigned char)*s)) { p++; s++; }
+        else if (star_p) { p = star_p + 1; s = ++star_s; }
+        else return 0;
+    }
+    while (*p == '*') p++;
+    return *p == 0;
+}
+
+static void fill_find_data(tm_find *f, uint32_t out, const char *name, const struct stat *st) {
+    memset(G2H(out), 0, f->ansi ? 320 : 592);   /* WIN32_FIND_DATAA is 320 bytes */
+    wr32(out, attrs_of(st));
+    uint64_t c = ft_from_ts(st->st_ctim), a = ft_from_ts(st->st_atim), m = ft_from_ts(st->st_mtim);
+    memcpy(G2H(out + 4), &c, 8); memcpy(G2H(out + 12), &a, 8); memcpy(G2H(out + 20), &m, 8);
+    wr32(out + 28, (uint32_t)((uint64_t)st->st_size >> 32)); wr32(out + 32, (uint32_t)st->st_size);
+    if (f->ansi) snprintf((char *)G2H(out + 44), 260, "%s", name);
+    else tm_u2w(name, out + 44, 260);
+}
 
 /* WIN32_FIND_DATAW: attrs(4) 3xFILETIME(24) sizeHi sizeLo res0 res1 name[260] alt[14] = 592 bytes */
 static int find_next(tm_find *f, uint32_t out) {
+    /* Android FUSE (especially removable SD cards) omits "." and ".." from readdir().
+     * Classic Win32 programs (like The Sims) call FindFirstFile("*.*") and immediately
+     * step to FindNextFile assuming entry #0 is ".". Always synthesize "." and ".." first
+     * when the pattern matches them, and skip duplicates from readdir(). */
+    while (f->dot_stage < 2) {
+        const char *dot = (f->dot_stage++ == 0) ? "." : "..";
+        if (!win_wildcard_match(f->pattern, dot)) continue;
+        struct stat st;
+        if (stat(f->dir, &st) == 0) {
+            fill_find_data(f, out, dot, &st);
+            return 1;
+        }
+    }
     struct dirent *de;
     while ((de = readdir(f->d))) {
-        if (fnmatch(f->pattern, de->d_name, FNM_CASEFOLD) != 0 && strcmp(f->pattern, "*.*") != 0) continue;
-        if (!strcmp(f->pattern, "*.*") && 0) continue;
+        if (!strcmp(de->d_name, ".") || !strcmp(de->d_name, "..")) continue;
+        if (!win_wildcard_match(f->pattern, de->d_name)) continue;
         char full[2600]; struct stat st;
         snprintf(full, sizeof full, "%s/%s", f->dir, de->d_name);
         if (stat(full, &st)) continue;
-        memset(G2H(out), 0, f->ansi ? 320 : 592);   /* WIN32_FIND_DATAA is 320 bytes */
-        wr32(out, attrs_of(&st));
-        uint64_t c = ft_from_ts(st.st_ctim), a = ft_from_ts(st.st_atim), m = ft_from_ts(st.st_mtim);
-        memcpy(G2H(out + 4), &c, 8); memcpy(G2H(out + 12), &a, 8); memcpy(G2H(out + 20), &m, 8);
-        wr32(out + 28, (uint32_t)((uint64_t)st.st_size >> 32)); wr32(out + 32, (uint32_t)st.st_size);
-        if (f->ansi) snprintf((char *)G2H(out + 44), 260, "%s", de->d_name);
-        else tm_u2w(de->d_name, out + 44, 260);
+        fill_find_data(f, out, de->d_name, &st);
         return 1;
     }
     return 0;

@@ -82,7 +82,8 @@ public final class LauncherActivity extends Activity {
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         int p = dp(16);
-        root.setPadding(p, dp(24), p, dp(32));
+        root.setPadding(p, dp(40), p, dp(88));
+        scroll.setFitsSystemWindows(true);
 
         // Header
         TextView title = new TextView(this);
@@ -359,16 +360,8 @@ public final class LauncherActivity extends Activity {
 
     private void refreshCacheSize() {
         bg.execute(() -> {
-            File u = GameImporter.userDataDir(this);
-            long bytes = 0;
-            File[] list = u.listFiles();
-            if (list != null) {
-                for (File f : list) {
-                    if (f.isFile() && f.getName().startsWith("acjit-") && f.getName().endsWith(".bin")) {
-                        bytes += f.length();
-                    }
-                }
-            }
+            File jc = new File(GameImporter.userDataDir(this), "jit-cache");
+            long bytes = GameImporter.dirSizeBytes(jc);
             float mb = bytes / (1024f * 1024f);
             runOnUiThread(() -> btnClearCache.setText(S.t(R.string.btn_clear_cache, mb)));
         });
@@ -376,14 +369,12 @@ public final class LauncherActivity extends Activity {
 
     private void clearJitCache() {
         bg.execute(() -> {
-            File u = GameImporter.userDataDir(this);
+            File jc = new File(GameImporter.userDataDir(this), "jit-cache");
             int removed = 0;
-            File[] list = u.listFiles();
+            File[] list = jc.listFiles();
             if (list != null) {
                 for (File f : list) {
-                    if (f.isFile() && f.getName().startsWith("acjit-") && f.getName().endsWith(".bin")) {
-                        if (f.delete()) removed++;
-                    }
+                    if (f.isFile() && f.delete()) removed++;
                 }
             }
             int count = removed;

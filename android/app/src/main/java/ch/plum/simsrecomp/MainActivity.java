@@ -79,7 +79,6 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
         super.onCreate(savedInstanceState);
         S.init(this);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-        hideSystemBars();
 
         Intent intent = getIntent();
         String gameDir = intent.getStringExtra("gameDir");
@@ -172,6 +171,7 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
         root.addView(statusBanner, blp);
 
         setContentView(root);
+        hideSystemBars();
 
         if (!started) {
             started = true;
@@ -301,7 +301,8 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
     @SuppressWarnings("deprecation")
     private void hideSystemBars() {
         if (Build.VERSION.SDK_INT >= 30) {
-            WindowInsetsController c = getWindow().getInsetsController();
+            View decor = getWindow() != null ? getWindow().peekDecorView() : null;
+            WindowInsetsController c = decor != null ? getWindow().getInsetsController() : null;
             if (c != null) {
                 c.hide(WindowInsets.Type.systemBars());
                 c.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);

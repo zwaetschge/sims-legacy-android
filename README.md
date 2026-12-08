@@ -7,7 +7,13 @@ Clean-room x86-32 → ARM64 native recompilation & Lazy-JIT port of **The Sims: 
 - **No Wine, no Box64, no x86 emulator**: `Sims.exe`, `ijl10.dll`, and `gimex.dll` execute via a clean-room Cranelift x86-32 → ARM64 compiler with persistent on-device code cache, paired with a native Win32 runtime, direct x86-32 ↔ ARM64 Vulkan 1.1 bridge (`gfx/vk32/vk32_bridge.c`), and a DirectSound 8 → AAudio software mixer.
 - **100% Clean-Room & BYOC (Bring Your Own Copy)**: This repository and prebuilt APKs contain **zero** copyrighted game files, game assets, or lifted symbols. You provide your own legally owned PC copy of *The Sims Legacy Collection*.
 
-![Neighborhood 1 running via native Vulkan on host bring-up](docs/images/host-neighborhood.png)
+| Live Mode — Goth Mansion (60 FPS on Galaxy Tab S8 Ultra, Adreno 730) | Populated Neighborhood 1 + All 7 Expansions |
+|---|---|
+| ![Live Mode running at 60 FPS on Galaxy Tab S8 Ultra](docs/images/dev-ingame.png) | ![Neighborhood 1 running on Galaxy Tab S8 Ultra](docs/images/dev-neighborhood.png) |
+
+| Bilingual Launcher (EN / DE) | Loading Screen (Native Vulkan) |
+|---|---|
+| ![Bilingual Launcher on Android 16](docs/images/dev-launcher.png) | ![Loading screen on Galaxy Tab S8 Ultra](docs/images/dev-loading.png) |
 
 ## Features
 
