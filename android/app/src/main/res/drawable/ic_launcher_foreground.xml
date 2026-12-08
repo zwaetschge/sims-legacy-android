@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Emerald Plumbob Diamond -->
+    <path
+        android:fillColor="#10B981"
+        android:pathData="M54,18 L74,54 L54,90 L34,54 Z" />
+    <path
+        android:fillColor="#34D399"
+        android:pathData="M54,18 L64,54 L54,90 L44,54 Z" />
+    <path
+        android:fillColor="#A7F3D0"
+        android:pathData="M54,18 L54,54 L44,54 Z" />
+    <path
+        android:fillColor="#047857"
+        android:pathData="M54,54 L74,54 L54,90 Z" />
+</vector>

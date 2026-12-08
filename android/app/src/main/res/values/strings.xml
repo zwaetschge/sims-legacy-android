@@ -1,0 +1,86 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">The Sims Legacy</string>
+    <string name="subtitle">Native ARM64 Recompilation · Vulkan</string>
+
+    <!-- Status & Play -->
+    <string name="status_ready">Game files ready (%s)</string>
+    <string name="status_missing">No game files found — import your own PC copy of The Sims Legacy Collection (Steam) below.</string>
+    <string name="status_scanning">Scanning storage…</string>
+    <string name="btn_play">Play</string>
+    <string name="btn_rescan">Rescan Storage / SD</string>
+
+    <!-- Game Import -->
+    <string name="sec_game_files">Game Files (BYOC)</string>
+    <string name="hint_game_files">Select the extracted "The Sims Legacy Collection" folder (containing Sims.exe, GameData, UIGraphics), import a .zip archive, or copy the folder to Android/data/ch.plum.simsrecomp/files/game/ (internal or SD card).</string>
+    <string name="btn_import_folder">Import Folder</string>
+    <string name="btn_import_zip">Import ZIP / ZIP64</string>
+    <string name="imp_checking">Validating game files…</string>
+    <string name="imp_copying">Copying %1$d / %2$d: %3$s</string>
+    <string name="imp_extracting">Extracting (%1$d files): %2$s</string>
+    <string name="imp_done">Import complete! Ready to play.</string>
+    <string name="imp_err_subfolder">You selected a subfolder (%1$s). Please choose the main "The Sims Legacy Collection" folder containing Sims.exe.</string>
+    <string name="imp_err_missing">Missing required game file: %1$s. Please select a complete PC installation of The Sims Legacy Collection.</string>
+    <string name="imp_err_failed">Import failed: %1$s</string>
+
+    <!-- Settings -->
+    <string name="sec_settings">Graphics &amp; Performance</string>
+    <string name="lbl_resolution">Internal Resolution</string>
+    <string name="res_720p">720p (Recommended)</string>
+    <string name="res_900p">900p</string>
+    <string name="res_1080p">1080p</string>
+    <string name="res_native">Full Native Resolution</string>
+
+    <string name="lbl_fps">Frame Rate Cap</string>
+    <string name="fps_60">60 FPS</string>
+    <string name="fps_30">30 FPS (Battery Saver)</string>
+    <string name="fps_uncapped">Uncapped</string>
+
+    <string name="lbl_driver">Vulkan Driver</string>
+    <string name="drv_auto">Auto (Turnip on Adreno 6xx, System otherwise)</string>
+    <string name="drv_turnip">Bundled Mesa Turnip</string>
+    <string name="drv_system">System Vulkan</string>
+    <string name="drv_custom_prefix">Custom: %1$s</string>
+    <string name="btn_import_driver">Import Custom Driver (.zip / .so)</string>
+    <string name="btn_remove_driver">Remove Custom Driver</string>
+    <string name="drv_imported">Imported driver: %1$s</string>
+    <string name="drv_removed">Removed custom driver: %1$s</string>
+    <string name="drv_import_no_so">No valid arm64 Vulkan driver (.so) found in the selected file.</string>
+    <string name="drv_import_failed">Driver import failed: %1$s</string>
+
+    <!-- Saves -->
+    <string name="sec_saves">Saved Games</string>
+    <string name="hint_saves">Saves are stored in %1$s and can be exported or restored anytime.</string>
+    <string name="btn_export_saves">Export Saves (.zip)</string>
+    <string name="btn_import_saves">Import Saves (.zip)</string>
+    <string name="saves_exported">Saves exported successfully.</string>
+    <string name="saves_imported">Saves imported successfully (previous saves backed up).</string>
+    <string name="saves_empty">No saves found yet — launch the game once to create your neighborhood.</string>
+    <string name="saves_failed">Save operation failed: %1$s</string>
+
+    <!-- Diagnostics & Cache -->
+    <string name="sec_diag">Cache &amp; Diagnostics</string>
+    <string name="btn_clear_cache">Clear JIT Cache (%1$.1f MB)</string>
+    <string name="cache_cleared">Cleared JIT cache (%1$d files).</string>
+    <string name="btn_copy_log">Copy Log</string>
+    <string name="btn_export_log">Export Log (GitHub)</string>
+    <string name="log_copied">Diagnostic log copied to clipboard.</string>
+    <string name="log_exported">Diagnostic log exported successfully.</string>
+    <string name="log_empty">No log file yet — launch the game first.</string>
+    <string name="log_export_failed">Failed to export log: %1$s</string>
+
+    <!-- In-Game Overlay & Runtime -->
+    <string name="game_starting">Starting The Sims Legacy Collection…</string>
+    <string name="hud_click">Click</string>
+    <string name="hud_pan">Pan</string>
+    <string name="hud_rclick">R-Click</string>
+    <string name="hud_pause">Pause</string>
+    <string name="hud_kbd">Keys</string>
+    <string name="hud_quit">Quit</string>
+    <string name="hud_hide">Hide</string>
+    <string name="hud_show">Menu</string>
+    <string name="quit_title">Quit The Sims?</string>
+    <string name="quit_msg">Make sure you saved your neighborhood in-game before quitting.</string>
+    <string name="btn_cancel">Cancel</string>
+    <string name="btn_confirm_quit">Quit</string>
+</resources>
