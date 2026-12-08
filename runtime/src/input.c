@@ -171,8 +171,22 @@ void tm_input_mouse(float nx, float ny, int buttons, int wheel) {
     uint32_t lp = ((uint32_t)y << 16) | ((uint32_t)x & 0xFFFF);
     if (moved) tm_user32_post_input(0x0200, mk_flags(buttons), lp);                 /* WM_MOUSEMOVE */
     static const uint32_t down_msg[3] = { 0x0201, 0x0204, 0x0207 }, up_msg[3] = { 0x0202, 0x0205, 0x0208 };
-    for (int b = 0; b < 3; b++) if ((old ^ buttons) & (1 << b))
-        tm_user32_post_input(buttons & (1 << b) ? down_msg[b] : up_msg[b], mk_flags(buttons), lp);
+    static const uint32_t dbl_msg[3]  = { 0x0203, 0x0206, 0x0209 };
+    static uint64_t last_down_ns[3];
+    static int last_down_x[3], last_down_y[3];
+    uint64_t now_ns = tm_now_ns();
+    for (int b = 0; b < 3; b++) if ((old ^ buttons) & (1 << b)) {
+        if (buttons & (1 << b)) {
+            int dx_dbl = x - last_down_x[b], dy_dbl = y - last_down_y[b];
+            int is_dbl = last_down_ns[b] && (now_ns - last_down_ns[b] < 380000000ull) &&
+                         (dx_dbl * dx_dbl + dy_dbl * dy_dbl <= 18 * 18);
+            last_down_ns[b] = is_dbl ? 0 : now_ns;
+            last_down_x[b] = x; last_down_y[b] = y;
+            tm_user32_post_input(is_dbl ? dbl_msg[b] : down_msg[b], mk_flags(buttons), lp);
+        } else {
+            tm_user32_post_input(up_msg[b], mk_flags(buttons), lp);
+        }
+    }
     if (wheel) tm_user32_post_input(0x020A, ((uint32_t)(uint16_t)(int16_t)(wheel * 120) << 16) | mk_flags(buttons), lp);   /* WM_MOUSEWHEEL */
 }
 
@@ -234,6 +248,9 @@ static int vk_to_dik(int vk) {
     case 0x25: return 0xCB;  case 0x26: return 0xC8;  case 0x27: return 0xCD;  case 0x28: return 0xD0;
     case 0x2E: return 0xD3;  case 0x2D: return 0xD2;  case 0x24: return 0xC7;  case 0x23: return 0xCF;
     case 0x21: return 0xC9;  case 0x22: return 0xD1;  case 0x7A: return 0x57;  case 0x7B: return 0x58;
+    case 0xBC: return 0x33;  case 0xBE: return 0x34;  case 0xBD: return 0x0C;  case 0xBB: return 0x0D;
+    case 0xDB: return 0x1A;  case 0xDD: return 0x1B;  case 0xBA: return 0x27;  case 0xDE: return 0x28;
+    case 0xBF: return 0x35;  case 0xC0: return 0x29;
     }
     return 0;
 }
@@ -310,8 +327,24 @@ static void key_apply(int vk, int down) {
     tm_user32_set_key(vk, down);
     uint32_t lp = 1u | ((uint32_t)(dik & 0x7F) << 16) | (dik & 0x80 ? 1u << 24 : 0) | (down ? 0 : 0xC0000000u);
     tm_user32_post_input(down ? 0x0100 : 0x0101, (uint32_t)vk, lp);            /* WM_KEYDOWN / WM_KEYUP */
-    if (down && (vk == 0x0D || vk == 0x1B || vk == 0x20 || vk == 0x08 || (vk >= '0' && vk <= '9') || (vk >= 'A' && vk <= 'Z')))
-        tm_user32_post_input(0x0102, (uint32_t)(vk >= 'A' && vk <= 'Z' ? vk + 32 : vk), lp);   /* WM_CHAR */
+    if (down) {
+        uint32_t ch = 0;
+        if (vk == 0x0D || vk == 0x1B || vk == 0x20 || vk == 0x08 || (vk >= '0' && vk <= '9')) ch = (uint32_t)vk;
+        else if (vk >= 'A' && vk <= 'Z') ch = (uint32_t)(vk + 32);
+        else if (vk == 0xBC) ch = ',';
+        else if (vk == 0xBE) ch = '.';
+        else if (vk == 0xBD) ch = '-';
+        else if (vk == 0xBB) ch = '=';
+        else if (vk == 0xDB) ch = '[';
+        else if (vk == 0xDD) ch = ']';
+        else if (vk == 0xBA) ch = ';';
+        else if (vk == 0xBF) ch = '/';
+        if (ch) tm_user32_post_input(0x0102, ch, lp);   /* WM_CHAR */
+    }
+}
+
+void tm_input_char(uint32_t ch) {
+    if (ch >= 0x20 && ch < 0xFFFE) tm_user32_post_input(0x0102, ch, 1u);
 }
 
 void tm_input_kbd_state(uint8_t *out, uint32_t cb) {

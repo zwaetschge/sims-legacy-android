@@ -71,6 +71,14 @@
 
     <!-- In-Game Overlay & Runtime -->
     <string name="game_starting">Starting The Sims Legacy Collection…</string>
+    <string name="hud_mode_smart">Touch</string>
+    <string name="hud_mode_build">Drag</string>
+    <string name="hud_mode_cursor">Cursor</string>
+    <string name="hud_hint_smart">Touch: Tap = Click · Drag = Pan · Hold = R-Click · Pinch = Zoom</string>
+    <string name="hud_hint_build">Build/Drag: 1-Finger = Left-Drag · 2-Finger = Pan &amp; Zoom</string>
+    <string name="hud_hint_cursor">Cursor: Drag = Move Pointer · Tap = Click · 2-Finger = Pan &amp; Zoom</string>
+    <string name="hud_walls">Walls</string>
+    <string name="hud_sim">Sim</string>
     <string name="hud_click">Click</string>
     <string name="hud_pan">Pan</string>
     <string name="hud_rclick">R-Click</string>

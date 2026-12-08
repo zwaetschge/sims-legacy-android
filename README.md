@@ -26,8 +26,14 @@ Clean-room x86-32 → ARM64 native recompilation & Lazy-JIT port of **The Sims: 
 - **Direct Native Vulkan + Custom Driver Support**:
   - Zero translation overhead (game speaks native Vulkan 1.1 directly through our UMA-safe x86-32 ↔ ARM64 bridge).
   - **Auto / Bundled Mesa Turnip (Adreno 6xx) / System Vulkan / Custom Driver Import (`.zip` Adrenotools or `.so` via SAF)** with automatic System fallback.
-- **Mobile-First Controls & Quality of Life**:
-  - Direct 1:1 tap-to-click, long-press / 2-finger right-click (camera pan), pinch-to-zoom, collapsible quick toolbar (`Click/Pan`, `R-Click`, `1x/2x/3x`, `Pause`, `Keyboard`, `Quit`).
+- **Mobile-First Touch, Mouse & S-Pen Controls**:
+  - **3 instant touch modes** (persisted across launches):
+    - **Touch** (default): 1-finger tap = clean click with zero stray clicks, 1-finger drag = smooth camera pan (auto left-drag inside the bottom-left UI panel), long-press = haptic right-click / drag.
+    - **Drag / Build**: immediate 1:1 left-click + drag for walls, floors, pools, and rotating furniture.
+    - **Cursor / Trackpad**: crisp on-screen cursor arrow with `1.35×` trackpad gain, hover tooltips, tap-to-click, double-tap & hold to drag, long-press right-click.
+  - **Universal 2-finger gestures** in all modes: 2-finger drag = camera pan, 2-finger pinch = smooth zoom, 2-finger tap = right-click.
+  - **2-row collapsible Sims quick toolbar**: Rotate Camera (`↶`/`↷`), Floor Up/Down (`▲`/`▼`), Walls (`Home`), Right-Click, `Pause` / `1x` / `2x` / `3x`, Next Sim (`Space`), Soft Keyboard (full Gboard / Samsung Keyboard IME support), and Quit.
+  - **Hardware Mouse & S-Pen / Stylus**: automatic 1:1 hover, scroll wheel, and button support (auto-hides touch mode bar while using mouse/stylus).
   - Resolution selector (`720p / 900p / 1080p / Native`), FPS cap (`60 / 30 / Uncapped`), accessible saves in `Android/media/ch.plum.simsrecomp/` + ZIP Save Export/Import.
   - **1-Tap Copy Log** + **Export Log (GitHub)** via Android SAF (`ACTION_CREATE_DOCUMENT`) with automatic diagnostic header.
   - ARMv8.0-A baseline compatible (`-march=armv8-a -moutline-atomics`) and Android 15/16 16-KiB ELF page aligned.

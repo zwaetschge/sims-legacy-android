@@ -71,6 +71,14 @@
 
     <!-- In-Game Overlay & Runtime -->
     <string name="game_starting">The Sims Legacy Collection wird gestartet…</string>
+    <string name="hud_mode_smart">Touch</string>
+    <string name="hud_mode_build">Bauen</string>
+    <string name="hud_mode_cursor">Maus</string>
+    <string name="hud_hint_smart">Touch: Tippen = Klick · Ziehen = Kamera · Halten = Rechtsklick · Pinch = Zoom</string>
+    <string name="hud_hint_build">Bauen: 1 Finger = Ziehen/Platzieren · 2 Finger = Kamera &amp; Zoom</string>
+    <string name="hud_hint_cursor">Maus: Ziehen = Zeiger · Tippen = Klick · 2 Finger = Kamera &amp; Zoom</string>
+    <string name="hud_walls">Wände</string>
+    <string name="hud_sim">Sim</string>
     <string name="hud_click">Klick</string>
     <string name="hud_pan">Bewegen</string>
     <string name="hud_rclick">Rechtsklick</string>

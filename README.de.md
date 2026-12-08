@@ -26,8 +26,14 @@ Clean-Room x86-32 → ARM64 native Rekompilierung & Lazy-JIT-Port von **The Sims
 - **Direktes natives Vulkan + Eigene Treiber**:
   - Kein D3D-Übersetzungsoverhead (das Spiel spricht direkt natives Vulkan 1.1 über unsere UMA-sichere x86-32 ↔ ARM64 Brücke).
   - **Auto / Integrierter Mesa Turnip (Adreno 6xx) / System-Vulkan / Eigener Treiber-Import (`.zip` Adrenotools oder `.so` via SAF)** mit automatischem Fallback auf System-Vulkan.
-- **Touch-Steuerung & Komfortfunktionen**:
-  - Direktes 1:1 Tippen = Linksklick, langes Drücken / 2-Finger-Tipp = Rechtsklick (Kamera schwenken), Pinch-to-Zoom, ausblendbare Schnellleiste (`Klick/Bewegen`, `Rechtsklick`, `1x/2x/3x`, `Pause`, `Tastatur`, `Beenden`).
+- **Mobile-First Touch-, Maus- & S-Pen-Steuerung**:
+  - **3 sofort umschaltbare Touch-Modi** (werden gespeichert):
+    - **Touch** (Standard): 1-Finger-Tipp = sauberer Klick ohne Fehlklicks, 1-Finger-Ziehen = geschmeidiges Kamera-Schwenken (automatisches Links-Ziehen im unteren linken UI-Menü), langes Drücken = haptischer Rechtsklick / Ziehen.
+    - **Bauen (Drag)**: direktes 1:1 Links-Ziehen für Wände, Böden, Pools und Möbel drehen.
+    - **Maus (Trackpad)**: scharfer Mauszeiger auf dem Bildschirm mit `1,35×` Trackpad-Bewegung, Hover-Tooltips, Tippen = Klick, Doppeltipp & Halten = Ziehen, langes Drücken = Rechtsklick.
+  - **Universelle 2-Finger-Gesten** in allen Modi: 2-Finger-Ziehen = Kamera schwenken, 2-Finger-Pinch = Zoom, 2-Finger-Tipp = Rechtsklick.
+  - **2-zeilige ausblendbare Sims-Schnellleiste**: Kamera drehen (`↶`/`↷`), Stockwerk hoch/runter (`▲`/`▼`), Wände (`Pos1`), Rechtsklick, `Pause` / `1x` / `2x` / `3x`, Nächster Sim (`Leertaste`), Bildschirmtastatur (volle Gboard / Samsung Keyboard IME-Unterstützung) und Beenden.
+  - **Hardware-Maus & S-Pen / Stylus**: automatische 1:1 Hover-, Mausrad- und Tastenunterstützung (blendet die Touch-Leiste automatisch aus).
   - Auflösungs-Auswahl (`720p / 900p / 1080p / Nativ`), FPS-Limit (`60 / 30 / Unbegrenzt`), zugängliche Spielstände unter `Android/media/ch.plum.simsrecomp/` + ZIP-Export/Import.
   - **1-Tap Log kopieren** + **Log für GitHub exportieren** via Android SAF (`ACTION_CREATE_DOCUMENT`) inkl. Diagnose-Header.
   - ARMv8.0-A Basis-kompatibel (`-march=armv8-a -moutline-atomics`) und Android 15/16 16-KiB-aligned.

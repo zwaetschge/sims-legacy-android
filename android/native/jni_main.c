@@ -107,7 +107,7 @@ static void *boot(void *arg) {
     g_logfile = fopen(lp, "w");
     g_log_bytes = 0;
 
-    TM_INFO("Sims Legacy Android (mode=%s, JIT cache v5)",
+    TM_INFO("Sims Legacy Android (mode=%s, JIT cache v6)",
 #ifdef AC_LAZY_JIT
             "Lazy-JIT"
 #else
@@ -227,9 +227,15 @@ JNIEXPORT void JNICALL Java_ch_plum_simsrecomp_MainActivity_nativeMouse(
     tm_input_mouse(nx, ny, buttons, wheel);
 }
 
+extern void tm_input_char(uint32_t ch);
 JNIEXPORT void JNICALL Java_ch_plum_simsrecomp_MainActivity_nativeKey(JNIEnv *env, jclass c, jint vk, jboolean down) {
     (void)env; (void)c;
     tm_input_key(vk, down ? 1 : 0);
+}
+
+JNIEXPORT void JNICALL Java_ch_plum_simsrecomp_MainActivity_nativeChar(JNIEnv *env, jclass c, jint ch) {
+    (void)env; (void)c;
+    tm_input_char((uint32_t)ch);
 }
 
 JNIEXPORT void JNICALL Java_ch_plum_simsrecomp_MainActivity_nativePause(JNIEnv *env, jclass c, jboolean paused) {

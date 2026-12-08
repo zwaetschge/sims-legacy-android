@@ -10,9 +10,12 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.text.Editable;
 import android.text.InputType;
+import android.text.TextWatcher;
 import android.view.Gravity;
 import android.view.KeyEvent;
+import android.view.MotionEvent;
 import android.view.Surface;
 import android.view.SurfaceHolder;
 import android.view.SurfaceView;
@@ -45,6 +48,7 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
     static native void nativeSetMaxFps(int fps);
     static native void nativeMouse(float nx, float ny, int buttons, int wheel);
     static native void nativeKey(int vk, boolean down);
+    static native void nativeChar(int ch);
     static native void nativePause(boolean paused);
     static native void nativeSetEnv(String k, String v);
     static native boolean nativeIsLazyJit();
@@ -54,8 +58,10 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
 
     private final Handler handler = new Handler(Looper.getMainLooper());
     private SurfaceView surfaceView;
+    private SimsTouchOverlay touchOverlay;
     private TextView statusBanner;
     private EditText imeSink;
+    private boolean imeGuard = false;
     private boolean started = false;
     private int targetHeight = 720;
     private int reqW = 0, reqH = 0;
@@ -119,7 +125,7 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
         root.addView(surfaceView, new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
 
-        // Hidden IME EditText (NO_SUGGESTIONS so Gboard doesn't mangle Sim names)
+        // Hidden IME EditText (NO_SUGGESTIONS + TextWatcher so Gboard/Samsung Keyboard commitText works!)
         imeSink = new EditText(this);
         imeSink.setInputType(InputType.TYPE_CLASS_TEXT
                 | InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
@@ -127,10 +133,42 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
         imeSink.setAlpha(0f);
         imeSink.setWidth(1);
         imeSink.setHeight(1);
+        imeGuard = true;
+        imeSink.setText(" ");
+        imeSink.setSelection(1);
+        imeGuard = false;
+        imeSink.addTextChangedListener(new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+            @Override public void onTextChanged(CharSequence s, int start, int before, int count) {}
+            @Override public void afterTextChanged(Editable s) {
+                if (imeGuard) return;
+                String txt = s.toString();
+                if (txt.isEmpty()) {
+                    // Sentinel space deleted -> send Backspace (VK_BACK = 0x08)
+                    nativeKey(0x08, true);
+                    handler.postDelayed(() -> nativeKey(0x08, false), 45);
+                } else {
+                    for (int i = 0; i < txt.length(); i++) {
+                        char ch = txt.charAt(i);
+                        if (i == 0 && ch == ' ') continue; // skip sentinel
+                        if (ch == '\n' || ch == '\r') {
+                            nativeKey(0x0D, true);
+                            handler.postDelayed(() -> nativeKey(0x0D, false), 45);
+                        } else if (ch >= 0x20) {
+                            nativeChar(ch);
+                        }
+                    }
+                }
+                imeGuard = true;
+                s.replace(0, s.length(), " ");
+                imeSink.setSelection(1);
+                imeGuard = false;
+            }
+        });
         imeSink.setOnKeyListener((v, keyCode, event) -> handleAndroidKey(keyCode, event));
         root.addView(imeSink, new FrameLayout.LayoutParams(1, 1));
 
-        SimsTouchOverlay overlay = new SimsTouchOverlay(this, new SimsTouchOverlay.Callbacks() {
+        touchOverlay = new SimsTouchOverlay(this, new SimsTouchOverlay.Callbacks() {
             @Override
             public void onMouse(float nx, float ny, int buttons, int wheel) {
                 nativeMouse(nx, ny, buttons, wheel);
@@ -139,7 +177,7 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
             @Override
             public void onKeyTap(int vk) {
                 nativeKey(vk, true);
-                handler.postDelayed(() -> nativeKey(vk, false), 55);
+                handler.postDelayed(() -> nativeKey(vk, false), 65);
             }
 
             @Override
@@ -154,7 +192,7 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
                 confirmQuit();
             }
         });
-        root.addView(overlay, new FrameLayout.LayoutParams(
+        root.addView(touchOverlay, new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
 
         statusBanner = new TextView(this);
@@ -255,6 +293,12 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
     }
 
     @Override
+    public boolean dispatchGenericMotionEvent(MotionEvent ev) {
+        if (touchOverlay != null && touchOverlay.onGenericMotionEvent(ev)) return true;
+        return super.dispatchGenericMotionEvent(ev);
+    }
+
+    @Override
     public boolean dispatchKeyEvent(KeyEvent event) {
         if (handleAndroidKey(event.getKeyCode(), event)) return true;
         return super.dispatchKeyEvent(event);
@@ -294,6 +338,11 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
             case KeyEvent.KEYCODE_EQUALS: return 0xBB;
             case KeyEvent.KEYCODE_COMMA: return 0xBC;
             case KeyEvent.KEYCODE_PERIOD: return 0xBE;
+            case KeyEvent.KEYCODE_PAGE_UP: return 0x21;
+            case KeyEvent.KEYCODE_PAGE_DOWN: return 0x22;
+            case KeyEvent.KEYCODE_MOVE_HOME: return 0x24;
+            case KeyEvent.KEYCODE_MOVE_END: return 0x23;
+            case KeyEvent.KEYCODE_FORWARD_DEL: return 0x2E;
             default: return 0;
         }
     }

@@ -74,10 +74,13 @@ static int fill_mode(void) {
     return g_fill;
 }
 
+void tm_input_mouse_pos(int *x, int *y);
 static void q_post(uint32_t hwnd, uint32_t msg, uint32_t wp, uint32_t lp) {
+    int mx = 0, my = 0;
+    tm_input_mouse_pos(&mx, &my);
     pthread_mutex_lock(&g_q_mu);
     int n = (g_qt + 1) % QSIZE;
-    if (n != g_qh) { g_q[g_qt] = (tm_msg){ hwnd, msg, wp, lp, tm_guest_tick_ms(), 0, 0 }; g_qt = n; }
+    if (n != g_qh) { g_q[g_qt] = (tm_msg){ hwnd, msg, wp, lp, tm_guest_tick_ms(), mx, my }; g_qt = n; }
     pthread_mutex_unlock(&g_q_mu);
 }
 void tm_user32_client_size(int *w, int *h) {

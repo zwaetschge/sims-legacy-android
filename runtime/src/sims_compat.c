@@ -316,8 +316,8 @@ STUB0(DestroyCursor, 1, 1)
 STUB0(LoadCursorFromFileA, 0x1002, 1)
 STUB0(SetProcessDPIAware, 1, 0)
 STUB0(GetMenu, 0, 1)
-STUB0(ReleaseCapture, 1, 0)
 static uint32_t g_capture_hwnd;
+static void shim_ReleaseCapture(void) { g_capture_hwnd = 0; RET(1, 0); }
 static void shim_SetCapture(void) { uint32_t old = g_capture_hwnd; g_capture_hwnd = ARG(0); RET(old, 1); }
 STUB0(MoveWindow, 1, 6)
 STUB0(GetClassInfoA, 0, 3)
