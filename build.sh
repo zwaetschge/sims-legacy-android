@@ -10,8 +10,8 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")" && pwd)"
 MODE="${1:---lazy}"
 GAME_INPUT="${2:-}"
-IMAGE_ANDROID="${SIMS_ANDROID_IMAGE:-ac2-build:latest}"
-IMAGE_HOST="${SIMS_HOST_IMAGE:-ac-hostdev:1}"
+IMAGE_ANDROID="${SIMS_ANDROID_IMAGE:-simsrecomp-build:1}"
+IMAGE_HOST="${SIMS_HOST_IMAGE:-$IMAGE_ANDROID}"
 KEYSTORE="${SIMS_KEYSTORE:-$ROOT/work/sims-release.jks}"
 KS_PASS="${SIMS_KS_PASS:-simsrecomp}"
 KS_ALIAS="${SIMS_KS_ALIAS:-sims}"
@@ -30,9 +30,18 @@ if [[ "$MODE" == "-h" || "$MODE" == "--help" ]]; then
     exit 0
 fi
 
+ensure_image() {
+    local img="$1"
+    if ! docker image inspect "$img" >/dev/null 2>&1; then
+        echo "==> Building Docker image $img from docker/Dockerfile..."
+        docker build -t "$img" -f "$ROOT/docker/Dockerfile" "$ROOT/docker"
+    fi
+}
+
 if [[ "$MODE" == "--host" ]]; then
+    ensure_image "$IMAGE_HOST"
     echo "==> Building x86-64 Rust Cranelift JIT (libacjit.a)..."
-    docker run --rm -v "$ROOT:/w" "$IMAGE_ANDROID" bash -lc '
+    docker run --rm -v "$ROOT:/w" "$IMAGE_HOST" bash -lc '
         export PATH="/opt/cargo/bin:$PATH"
         export CARGO_TARGET_DIR=/w/work/jit-target
         cd /w/jit && cargo build --release
@@ -85,6 +94,11 @@ elif [[ "$MODE" != "--lazy" ]]; then
     exit 1
 fi
 
+ensure_image "$IMAGE_ANDROID"
+
+echo "==> [0/3] Ensuring open-source third-party dependencies (libadrenotools + Mesa Turnip)..."
+docker run --rm -v "$ROOT:/w" "$IMAGE_ANDROID" sh /w/tools/fetch_deps.sh
+
 echo "==> [1/3] Cross-compiling ARM64 Rust Cranelift JIT (aarch64-linux-android)..."
 docker run --rm -v "$ROOT:/w" "$IMAGE_ANDROID" bash -lc '
     set -e
@@ -116,6 +130,9 @@ docker run --rm -v "$ROOT:/w" "$IMAGE_ANDROID" bash -lc "
     if [ -d /w/work/build-arm64/adrenotools ]; then
       find /w/work/build-arm64/adrenotools -name '*.so' -exec cp {} /w/android/app/src/main/jniLibs/arm64-v8a/ \;
     fi
+    if [ -f /w/third_party/turnip/libvulkan_turnip.so ]; then
+      cp /w/third_party/turnip/libvulkan_turnip.so /w/android/app/src/main/jniLibs/arm64-v8a/
+    fi
 "
 
 echo "==> [3/3] Packaging, 16-KiB aligning, and v2+v3 signing APK..."
@@ -124,7 +141,7 @@ docker run --rm -v "$ROOT:/w" "$IMAGE_ANDROID" bash -lc "
     cd /w
     echo 'sdk.dir=/sdk' > android/local.properties
     export GRADLE_USER_HOME=/w/work/gradle ANDROID_USER_HOME=/w/work/android-user HOME=/w/work/home
-    mkdir -p \$HOME /w/out
+    mkdir -p \$HOME /w/out /w/work
     rm -rf android/app/build/outputs/apk android/app/build/intermediates/apk
     (cd android && sh ./gradlew --no-daemon assembleRelease)
     VER=\$(sed -n 's/.*versionName = \"\(.*\)\".*/\1/p' android/app/build.gradle.kts)
