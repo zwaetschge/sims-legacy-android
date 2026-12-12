@@ -5,6 +5,7 @@
  */
 #define _GNU_SOURCE
 #include "tmrt.h"
+#include "sims_initterm.h"
 #include <ctype.h>
 
 extern void tm_user32_post_input(uint32_t msg, uint32_t wp, uint32_t lp);
@@ -716,11 +717,6 @@ static void shim_SteamInternal_FindOrCreateUserInterface(void) {
 /* ======================== MSVCRT.dll (for ijl10.dll) ======================== */
 static void shim_msvcrt_malloc(void) { RETC(tm_galloc(ARG(0) ? ARG(0) : 1)); }
 static void shim_msvcrt_free(void) { uint32_t p = ARG(0); if (p) tm_gfree(p); RETC(0); }
-static void shim_msvcrt_initterm(void) {
-    uint32_t a = ARG(0), b = ARG(1);
-    for (uint32_t p = a; p < b; p += 4) { uint32_t f = rd32(p); if (f) tm_call_guest(f, 0); }
-    RETC(0);
-}
 static void shim_msvcrt_except3(void) { RETC(1); }
 static void shim_msvcrt_ftol(void) {
     double v = g_st[0];
@@ -791,6 +787,7 @@ STUB0(CloseClipboard, 1, 0)
 
 /* ======================== Registration ======================== */
 void sims_compat_register(void) {
+    sims_register_initializers();
     static const tm_shim_def defs[] = {
         /* KERNEL32 */
         { "kernel32.dll", "GetProcessHeaps", shim_GetProcessHeaps },
@@ -991,7 +988,6 @@ void sims_compat_register(void) {
         { "msvcrt.dll", "??2@YAPAXI@Z", shim_msvcrt_malloc },
         { "msvcrt.dll", "free", shim_msvcrt_free },
         { "msvcrt.dll", "??3@YAXPAX@Z", shim_msvcrt_free },
-        { "msvcrt.dll", "_initterm", shim_msvcrt_initterm },
         { "msvcrt.dll", "_except_handler3", shim_msvcrt_except3 },
         { "msvcrt.dll", "_ftol", shim_msvcrt_ftol },
         { "msvcrt.dll", "strchr", shim_msvcrt_strchr },
